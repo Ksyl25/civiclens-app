@@ -1,6 +1,8 @@
 import os
+from datetime import datetime, timezone
 from functools import lru_cache
 
+from azure.core import MatchConditions
 from azure.data.tables import TableClient, UpdateMode
 from azure.identity import ManagedIdentityCredential
 from azure.keyvault.secrets import SecretClient
@@ -27,7 +29,9 @@ class IncidentStore:
             f"https://{account}.queue.core.windows.net", "incident-analysis", credential=identity
         )
 
-    def create(self, incident_id: str, description: str, photo: bytes) -> None:
+    def create(
+        self, incident_id: str, description: str, photo: bytes, location: dict[str, float]
+    ) -> None:
         self.photos.upload_blob(
             incident_id, photo, content_settings=ContentSettings(content_type="image/jpeg")
         )
@@ -36,6 +40,9 @@ class IncidentStore:
             "RowKey": incident_id,
             "description": description,
             "analysis": "pending",
+            "status": "nouveau",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            **location,
         })
 
     def read(self, incident_id: str) -> dict:
@@ -47,6 +54,27 @@ class IncidentStore:
             mode=UpdateMode.MERGE,
         )
 
+    def list_page(self, after: str, page_size: int) -> list:
+        entities = self.table.query_entities(
+            "PartitionKey eq 'incidents' and RowKey gt @after",
+            parameters={"after": after},
+            results_per_page=page_size,
+        )
+        return list(next(entities.by_page(), []))
+
+    def change_status(self, item, status: str, date_field: str) -> None:
+        self.table.update_entity(
+            {
+                "PartitionKey": item["PartitionKey"],
+                "RowKey": item["RowKey"],
+                "status": status,
+                date_field: datetime.now(timezone.utc).isoformat(),
+            },
+            mode=UpdateMode.MERGE,
+            etag=item.metadata["etag"],
+            match_condition=MatchConditions.IfNotModified,
+        )
+
 
 @lru_cache
 def store() -> IncidentStore:
@@ -55,8 +83,17 @@ def store() -> IncidentStore:
 
 @lru_cache
 def tracking_key() -> bytes:
+    return vault_secret("civiclens-tracking-key")
+
+
+@lru_cache
+def operator_key() -> bytes:
+    return vault_secret("civiclens-operator-key")
+
+
+def vault_secret(name: str) -> bytes:
     client = SecretClient(vault_url=os.environ["KEY_VAULT_URL"], credential=credential())
-    value = client.get_secret("civiclens-tracking-key").value
+    value = client.get_secret(name).value
     if not value or len(value) < 32:
-        raise RuntimeError("The tracking key must have at least 32 characters")
+        raise RuntimeError("Key Vault secrets must have at least 32 characters")
     return value.encode()

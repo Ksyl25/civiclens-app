@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestion des interventions · CivicLens</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172f30; background: #e8eee8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #173c36; color: white; padding: 1.25rem max(1.25rem, calc((100% - 66rem) / 2)); }
+    header a { color: white; }
+    main { max-width: 66rem; margin: 2rem auto; padding: 0 1rem 2rem; }
+    section, article { background: white; border: 1px solid #c8d6ca; border-radius: .85rem; padding: 1.25rem; }
+    h1 { margin-top: 0; letter-spacing: -.03em; }
+    label { display: block; margin-bottom: .5rem; font-weight: 650; }
+    input, select { font: inherit; max-width: 100%; padding: .65rem; border: 1px solid #8a9e91; border-radius: .4rem; }
+    input { width: min(30rem, 100%); }
+    button { font: inherit; font-weight: 650; padding: .65rem .85rem; background: #176345; border: 0; border-radius: .4rem; color: white; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 3px solid #bd560c; outline-offset: 3px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem,100%),1fr)); gap: .75rem; margin: 1rem 0; }
+    article h2 { font-size: 1.05rem; overflow-wrap: anywhere; }
+    article p { color: #39564b; overflow-wrap: anywhere; }
+    article h2, article p { margin: .25rem 0 .75rem; }
+    #map { height: 22rem; margin-top: 1rem; border-radius: .65rem; }
+    #feedback { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <header><strong>CivicLens</strong><a href="/">Signaler un problème</a></header>
+  <main>
+    <h1>Gestion des interventions</h1>
+    <section id="login">
+      <form id="login-form">
+        <label for="code">Code de gestion</label>
+        <div class="row"><input id="code" type="password" maxlength="44" autocomplete="off" required><button>Ouvrir l’espace</button></div>
+      </form>
+    </section>
+    <section id="dashboard" hidden>
+      <div class="row">
+        <button id="refresh" type="button">Actualiser</button>
+        <button id="map-toggle" type="button">Afficher la carte</button>
+        <button id="logout" type="button">Fermer la session</button>
+      </div>
+      <p id="summary"></p>
+      <div id="map" aria-label="Carte des incidents géolocalisés de cette page" hidden></div>
+      <div class="cards" id="incidents"></div>
+      <div class="row">
+        <button id="previous" type="button">Page précédente</button>
+        <button id="next" type="button">Page suivante</button>
+      </div>
+    </section>
+    <p id="feedback" role="status" aria-live="polite"></p>
+  </main>
+  <script>
+    const login = document.querySelector('#login');
+    const dashboard = document.querySelector('#dashboard');
+    const cards = document.querySelector('#incidents');
+    const feedback = document.querySelector('#feedback');
+    const mapPane = document.querySelector('#map');
+    const statusLabels = {nouveau: 'Nouveau', en_cours: 'En cours', resolu: 'Résolu'};
+    const categoryLabels = {dechets: 'Déchets', chaussee: 'Chaussée', eclairage: 'Éclairage', trottoir: 'Trottoir'};
+    const nextStatus = {nouveau: 'en_cours', en_cours: 'resolu'};
+    let operatorCode = '';
+    let cursors = [null];
+    let nextCursor;
+    let visibleItems = [];
+    let map;
+    let markers;
+
+    async function request(uri, options = {}) {
+      const response = await fetch('/api/gestion/incidents' + uri, {
+        ...options,
+        headers: {...options.headers, Authorization: 'Bearer ' + operatorCode}
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Le service de gestion est indisponible.');
+      }
+      return response.json();
+    }
+
+    function renderMap() {
+      const located = visibleItems.filter(item => item.latitude !== null && item.longitude !== null);
+      if (!located.length) {
+        feedback.textContent = 'Aucun signalement géolocalisé sur cette page.';
+        mapPane.hidden = true;
+        return;
+      }
+      if (typeof L === 'undefined') {
+        feedback.textContent = 'La carte est momentanément indisponible.';
+        return;
+      }
+      mapPane.hidden = false;
+      if (!map) {
+        map = L.map(mapPane);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+        markers = L.featureGroup().addTo(map);
+      }
+      markers.clearLayers();
+      located.forEach(item => {
+        const label = document.createElement('span');
+        label.textContent = statusLabels[item.status] + ' · ' + (categoryLabels[item.category] || 'À catégoriser');
+        L.marker([item.latitude, item.longitude]).bindPopup(label).addTo(markers);
+      });
+      map.invalidateSize();
+      map.fitBounds(markers.getBounds(), {maxZoom: 15, padding: [24, 24]});
+    }
+
+    function card(item) {
+      const panel = document.createElement('article');
+      const title = document.createElement('h2');
+      title.textContent = item.description;
+      const status = document.createElement('p');
+      status.textContent = statusLabels[item.status];
+      const comparison = document.createElement('p');
+      comparison.textContent = 'Suggestion — ' + (categoryLabels[item.suggestion] || 'Aucune') +
+        ' · Catégorie retenue — ' + (categoryLabels[item.category] || 'À confirmer');
+      panel.append(title, status, comparison);
+      const next = nextStatus[item.status];
+      if (next) {
+        const button = document.createElement('button');
+        button.textContent = next === 'en_cours' ? 'Prendre en charge' : 'Marquer résolu';
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            await request('/' + item.id + '/status', {
+              method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({status: next})
+            });
+            await load();
+            feedback.textContent = 'Statut enregistré.';
+          } catch (error) {
+            feedback.textContent = error.message;
+          } finally {
+            button.disabled = false;
+          }
+        });
+        panel.append(button);
+      }
+      return panel;
+    }
+
+    async function load() {
+      const cursor = cursors.at(-1);
+      const result = await request(cursor ? '?after=' + encodeURIComponent(cursor) : '');
+      visibleItems = result.incidents;
+      nextCursor = result.next;
+      cards.replaceChildren(...visibleItems.map(card));
+      const count = status => visibleItems.filter(item => item.status === status).length;
+      const differences = visibleItems.filter(item => item.suggestion && item.category && item.category !== item.suggestion).length;
+      document.querySelector('#summary').textContent = visibleItems.length + ' signalement(s) sur cette page · ' +
+        count('nouveau') + ' nouveau(x) · ' + count('en_cours') + ' en cours · ' + count('resolu') +
+        ' résolu(s) · ' + differences + ' suggestion(s) corrigée(s)';
+      document.querySelector('#previous').disabled = cursors.length < 2;
+      document.querySelector('#next').disabled = !nextCursor;
+      if (!mapPane.hidden) renderMap();
+    }
+
+    async function showPage(event, action) {
+      const button = event.currentTarget;
+      const previousCursors = [...cursors];
+      button.disabled = true;
+      try {
+        action();
+        await load();
+        feedback.textContent = '';
+      } catch (error) {
+        cursors = previousCursors;
+        feedback.textContent = error.message;
+      } finally {
+        document.querySelector('#previous').disabled = cursors.length < 2;
+        document.querySelector('#next').disabled = !nextCursor;
+        document.querySelector('#refresh').disabled = false;
+      }
+    }
+
+    document.querySelector('#login-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const field = document.querySelector('#code');
+      operatorCode = field.value.trim();
+      field.value = '';
+      try {
+        await load();
+        login.hidden = true;
+        dashboard.hidden = false;
+        feedback.textContent = '';
+      } catch (error) {
+        operatorCode = '';
+        feedback.textContent = error.message;
+      }
+    });
+    document.querySelector('#refresh').onclick = event => showPage(event, () => {});
+    document.querySelector('#next').onclick = event => showPage(event, () => cursors.push(nextCursor));
+    document.querySelector('#previous').onclick = event => showPage(event, () => cursors.pop());
+    document.querySelector('#map-toggle').onclick = renderMap;
+    document.querySelector('#logout').onclick = () => location.reload();
+  </script>
+</body>
+</html>

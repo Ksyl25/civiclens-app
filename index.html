@@ -8,7 +8,8 @@
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172f30; background: #e8eee8; }
     * { box-sizing: border-box; }
     body { margin: 0; }
-    header { background: #173c36; color: #fff; padding: 1.25rem max(1.25rem, calc((100% - 46rem) / 2)); font-size: 1.35rem; font-weight: 750; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #173c36; color: #fff; padding: 1.25rem max(1.25rem, calc((100% - 46rem) / 2)); font-size: 1.35rem; font-weight: 750; }
+    header a { color: #fff; font-size: .9rem; }
     main { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
     section { background: #fff; border: 1px solid #c8d6ca; padding: clamp(1.25rem, 5vw, 2.5rem); border-radius: 1rem; }
     h1 { margin-top: 0; letter-spacing: -.03em; }
@@ -25,7 +26,7 @@
   </style>
 </head>
 <body>
-  <header>CivicLens</header>
+  <header><span>CivicLens</span><a href="/gestion">Espace gestion</a></header>
   <main>
     <section id="create">
       <h1>Signaler un problème urbain</h1>
@@ -35,12 +36,18 @@
         <p id="photo-hint" class="hint">JPEG, PNG ou WebP, jusqu’à 5 Mio. Évite les visages et les plaques visibles.</p>
         <label for="description">Description</label>
         <textarea id="description" name="description" minlength="4" maxlength="500" required placeholder="Décris le problème et indique un repère si c’est utile."></textarea>
+        <input type="hidden" name="latitude" id="latitude">
+        <input type="hidden" name="longitude" id="longitude">
+        <p><button id="location" type="button">Ajouter ma position</button></p>
+        <p id="location-message" class="hint" role="status">Facultatif. La position sera visible dans l’espace de gestion.</p>
         <button>Envoyer le signalement</button>
       </form>
     </section>
     <section id="track" hidden>
       <h1>Suivi du signalement</h1>
       <p id="description-view"></p>
+      <p id="intervention"></p>
+      <ol id="intervention-history"></ol>
       <p id="analysis" role="status"></p>
       <p id="evidence" class="hint"></p>
       <form id="category-form">
@@ -65,6 +72,7 @@
     const category = document.querySelector('#category');
     const feedback = document.querySelector('#message');
     const labels = {dechets: 'Déchets', chaussee: 'Chaussée', eclairage: 'Éclairage', trottoir: 'Trottoir'};
+    const statuses = {nouveau: 'Nouveau', en_cours: 'En cours', resolu: 'Résolu'};
     let token = location.hash.slice(1);
     let touched = false;
     let timer;
@@ -83,6 +91,12 @@
       try {
         const report = await request('/api/incidents/current', {headers: {Authorization: 'Bearer ' + token}});
         document.querySelector('#description-view').textContent = report.description;
+        document.querySelector('#intervention').textContent = 'Intervention — ' + statuses[report.status];
+        document.querySelector('#intervention-history').replaceChildren(...report.history.map((entry) => {
+          const item = document.createElement('li');
+          item.textContent = statuses[entry.status] + ' · ' + new Date(entry.at).toLocaleString('fr-FR');
+          return item;
+        }));
         const state = document.querySelector('#analysis');
         if (report.analysis === 'pending') {
           state.textContent = 'Analyse en cours. Tu peux déjà choisir une catégorie.';
@@ -107,7 +121,7 @@
 
     reportForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const button = reportForm.querySelector('button');
+        const button = reportForm.querySelector('button:not([type="button"])');
       button.disabled = true;
       feedback.textContent = 'Envoi en cours…';
       try {
@@ -124,6 +138,29 @@
     });
 
     category.addEventListener('change', () => { touched = true; });
+    document.querySelector('#location').addEventListener('click', (event) => {
+      const button = event.currentTarget;
+      const lat = document.querySelector('#latitude');
+      const lon = document.querySelector('#longitude');
+      const message = document.querySelector('#location-message');
+      if (lat.value) {
+        lat.value = lon.value = '';
+        button.textContent = 'Ajouter ma position';
+        message.textContent = 'Position retirée.';
+      } else if (navigator.geolocation) {
+        button.disabled = true;
+        navigator.geolocation.getCurrentPosition(({coords}) => {
+          lat.value = coords.latitude.toFixed(4);
+          lon.value = coords.longitude.toFixed(4);
+          button.disabled = false;
+          button.textContent = 'Retirer ma position';
+          message.textContent = 'Position ajoutée au signalement.';
+        }, () => {
+          button.disabled = false;
+          message.textContent = 'Position indisponible. Tu peux envoyer la photo sans localisation.';
+        }, {timeout: 10000});
+      }
+    });
     categoryForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       try {
