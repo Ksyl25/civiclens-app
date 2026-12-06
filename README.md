@@ -1,8 +1,10 @@
 # CivicLens
 
-CivicLens est un projet académique de signalement et de suivi des incidents urbains. Cette première version fournit le point de contrôle HTTP de l’API et sa chaîne de construction.
+CivicLens est un projet académique de signalement et de suivi des incidents urbains. Le formulaire envoie une photo et une description, avec une position facultative. Le citoyen retrouve son signalement via un lien privé. Il peut confirmer ou corriger la suggestion puis suivre l’état de l’intervention.
 
-Installer les dépendances avec `python -m pip install -r requirements.txt`. Démarrer l’API avec `python -m uvicorn app:app`, puis consulter `http://localhost:8000/healthz`.
+L’espace `/gestion` permet à l’équipe autorisée de consulter les signalements, voir leurs positions sur une carte, et enregistrer le passage de **Nouveau** à **En cours** puis **Résolu**. Le code de gestion est conservé dans Azure Key Vault. La photo reste dans un conteneur Blob privé.
+
+Avec Python 3.12, installer les dépendances via `python -m pip install -r requirements.txt`. Démarrer l’API avec `python -m uvicorn app:app`, puis consulter `http://localhost:8000/` ou `/healthz`. Le parcours complet utilise les identités managées Azure et l’environnement défini dans le [dépôt infrastructure](https://github.com/Ksyl25/civiclens-infra).
 
 Lancer les tests avec `python -m unittest discover -s tests`.
 

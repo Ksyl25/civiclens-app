@@ -1,11 +1,46 @@
 import hmac
 import io
+import math
+from enum import StrEnum
 from uuid import UUID
 
 from PIL import Image, ImageOps
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 20_000_000
+
+
+class InterventionStatus(StrEnum):
+    NEW = "nouveau"
+    IN_PROGRESS = "en_cours"
+    RESOLVED = "resolu"
+
+
+NEXT_STATUS = {
+    InterventionStatus.NEW: InterventionStatus.IN_PROGRESS,
+    InterventionStatus.IN_PROGRESS: InterventionStatus.RESOLVED,
+}
+
+
+def parse_location(latitude: str, longitude: str) -> dict[str, float]:
+    if not latitude and not longitude:
+        return {}
+    lat, lon = float(latitude), float(longitude)
+    if not math.isfinite(lat) or not math.isfinite(lon) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise ValueError("La localisation est invalide.")
+    return {"latitude": round(lat, 4), "longitude": round(lon, 4)}
+
+
+def intervention_history(item: dict) -> list[dict[str, str]]:
+    entries = [
+        (InterventionStatus.NEW, "created_at"),
+        (InterventionStatus.IN_PROGRESS, "started_at"),
+        (InterventionStatus.RESOLVED, "resolved_at"),
+    ]
+    return [
+        {"status": status, "at": item[field]}
+        for status, field in entries if item.get(field)
+    ]
 
 
 def sanitize_photo(content: bytes) -> bytes:
