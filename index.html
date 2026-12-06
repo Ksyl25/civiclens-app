@@ -3,186 +3,111 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CivicLens</title>
-  <style>
-    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172f30; background: #e8eee8; }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; background: #173c36; color: #fff; padding: 1.25rem max(1.25rem, calc((100% - 46rem) / 2)); font-size: 1.35rem; font-weight: 750; }
-    header a { color: #fff; font-size: .9rem; }
-    main { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
-    section { background: #fff; border: 1px solid #c8d6ca; padding: clamp(1.25rem, 5vw, 2.5rem); border-radius: 1rem; }
-    h1 { margin-top: 0; letter-spacing: -.03em; }
-    label { display: block; margin: 1.1rem 0 .45rem; font-weight: 650; }
-    input, select, textarea { width: 100%; padding: .8rem; border: 1px solid #8a9e91; border-radius: .5rem; background: #fbfdfb; color: inherit; font: inherit; }
-    textarea { min-height: 7rem; }
-    button, .button { display: inline-block; margin-top: 1rem; background: #176345; border: 0; border-radius: .5rem; padding: .75rem 1rem; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
-    button:disabled { opacity: .6; cursor: wait; }
-    button:focus-visible, a:focus-visible { outline: 3px solid #bd560c; outline-offset: 3px; }
-    a { color: #145a3f; }
-    #message { min-height: 1.5em; }
-    #description-view { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .hint { color: #465c53; }
-  </style>
+  <meta name="theme-color" content="#142e28">
+  <title>CivicLens · Signalements de la métropole lilloise</title>
+  <link rel="stylesheet" href="/assets/civic.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script defer src="/assets/civic.js"></script>
 </head>
 <body>
-  <header><span>CivicLens</span><a href="/gestion">Espace gestion</a></header>
-  <main>
-    <section id="create">
-      <h1>Signaler un problème urbain</h1>
+  <header class="topbar">
+    <div class="wrap navigation">
+      <a class="brand" href="/">Civic<span>Lens</span></a>
+      <nav aria-label="Navigation principale">
+        <a href="/#signaler">Signaler</a><a href="#explorer">Carte et chiffres</a><a href="/gestion">Gestion</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <div class="territory">Métropole européenne de Lille</div>
+      <h1>Signaler et suivre les problèmes du quotidien</h1>
+      <p>Envoie une photo pour signaler un problème. Azure Vision peut décrire ce que montre l’image. Retrouve les signalements publiés sur la carte.</p>
+      <div class="actions"><a class="button" href="/#signaler">Faire un signalement</a><a class="button secondary" href="#explorer">Explorer la carte</a></div>
+    </section>
+
+    <section id="signaler" class="surface composition">
+      <div>
+        <h2>Nouveau signalement</h2>
+        <p class="muted">Une photo suffit. Tu pourras préciser le problème après l’envoi.</p>
+        <label class="upload" for="photo">
+          <strong id="upload-label">Choisir une photo</strong>
+          <span id="photo-note">JPEG, PNG ou WebP · 5 Mio maximum</span>
+        </label>
+        <div id="preview" class="preview" hidden>
+          <img id="preview-image" alt="Aperçu de la photo sélectionnée">
+          <p id="file-name" role="status"></p>
+          <button type="button" class="secondary" id="remove-photo">Retirer la photo</button>
+        </div>
+      </div>
       <form id="report-form">
-        <label for="photo">Photo du problème</label>
-        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required aria-describedby="photo-hint">
-        <p id="photo-hint" class="hint">JPEG, PNG ou WebP, jusqu’à 5 Mio. Évite les visages et les plaques visibles.</p>
-        <label for="description">Description</label>
-        <textarea id="description" name="description" minlength="4" maxlength="500" required placeholder="Décris le problème et indique un repère si c’est utile."></textarea>
-        <input type="hidden" name="latitude" id="latitude">
-        <input type="hidden" name="longitude" id="longitude">
-        <p><button id="location" type="button">Ajouter ma position</button></p>
-        <p id="location-message" class="hint" role="status">Facultatif. La position sera visible dans l’espace de gestion.</p>
-        <button>Envoyer le signalement</button>
-      </form>
-    </section>
-    <section id="track" hidden>
-      <h1>Suivi du signalement</h1>
-      <p id="description-view"></p>
-      <p id="intervention"></p>
-      <ol id="intervention-history"></ol>
-      <p id="analysis" role="status"></p>
-      <p id="evidence" class="hint"></p>
-      <form id="category-form">
-        <label for="category">Catégorie retenue</label>
-        <select id="category" name="category" required>
-          <option value="">Choisir une catégorie</option>
-          <option value="dechets">Déchets</option>
-          <option value="chaussee">Chaussée</option>
-          <option value="eclairage">Éclairage</option>
-          <option value="trottoir">Trottoir</option>
+        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="file-input" aria-label="Choisir une photo">
+        <label for="description">Ta description <span>facultative</span></label>
+        <textarea id="description" name="description" maxlength="500" rows="3" placeholder="Indique ce que tu as vu ou un repère utile."></textarea>
+        <label for="severity">Gravité <span>facultative</span></label>
+        <select id="severity" name="severity">
+          <option value="non_evaluee">Non évaluée</option><option value="faible">Faible</option>
+          <option value="moderee">Modérée</option><option value="elevee">Élevée</option>
         </select>
-        <button>Enregistrer la catégorie</button>
+        <input type="hidden" name="latitude" id="latitude"><input type="hidden" name="longitude" id="longitude">
+        <div class="actions">
+          <button id="gps" type="button" class="secondary">Utiliser ma position</button>
+          <button id="pick" type="button" class="secondary">Placer sur la carte</button>
+          <button id="remove-location" type="button" class="secondary" hidden>Retirer la position</button>
+        </div>
+        <p id="position-message" class="muted" role="status">La localisation est facultative.</p>
+        <label class="check"><input type="checkbox" name="map_visible" value="true" id="publish" disabled> Publier le point, la photo et la description sur la carte</label>
+        <p class="muted">Évite les visages, les plaques et les données personnelles si tu publies. La position publique est arrondie.</p>
+        <button id="submit-report">Envoyer le signalement</button>
+        <p id="submit-message" class="feedback" role="status"></p>
       </form>
-      <button id="copy" type="button">Copier le lien privé</button>
-      <p><a href="/">Créer un autre signalement</a></p>
     </section>
-    <p id="message" role="status" aria-live="polite"></p>
+
+    <section id="track" class="surface" hidden>
+      <div id="confirmation" class="confirmation" role="status" hidden><strong>Signalement enregistré</strong><span>Garde le lien privé pour revenir sur cette fiche.</span></div>
+      <div class="section-heading"><div><h2>Suivi du signalement</h2><p id="intervention" class="muted"></p></div><button id="copy" type="button" class="secondary">Copier le lien privé</button></div>
+      <div class="composition">
+        <figure id="saved-photo" hidden><img id="tracked-image" alt="Photo du signalement"><figcaption>Photo enregistrée</figcaption></figure>
+        <div>
+          <div class="analysis-card"><strong>Ce que décrit l’IA</strong><p id="analysis" role="status"></p><p id="ai-tags" class="muted"></p></div>
+          <form id="edit-form">
+            <label for="edit-description">Ta description <span>facultative</span></label>
+            <textarea id="edit-description" maxlength="500" rows="3"></textarea>
+            <label for="edit-severity">Gravité déclarée</label>
+            <select id="edit-severity"><option value="non_evaluee">Non évaluée</option><option value="faible">Faible</option><option value="moderee">Modérée</option><option value="elevee">Élevée</option></select>
+            <label class="check"><input id="edit-public" type="checkbox"> Afficher la fiche et sa photo sur la carte publique</label>
+            <button>Enregistrer mes précisions</button>
+          </form>
+        </div>
+      </div>
+      <ul id="intervention-history" class="timeline"></ul>
+      <p id="tracking-message" class="feedback" role="status"></p>
+    </section>
+
+    <section id="explorer" class="explorer">
+      <div class="section-heading"><div><div class="territory">Carte publique</div><h2>Les signalements en cours</h2><p class="muted">Clique sur un point ou une fiche pour consulter ses détails.</p></div>
+        <label class="check demo-filter"><input type="checkbox" id="show-demo" checked> Afficher les exemples fictifs</label></div>
+      <div id="metrics" class="metrics" aria-label="Chiffres des signalements affichés"></div>
+      <div class="map-grid">
+        <div class="surface map-panel">
+          <p id="map-message" class="muted" role="status">Chargement de la carte…</p>
+          <div id="map" aria-label="Carte des signalements de la métropole lilloise"></div>
+          <div class="legend"><span><i class="dot real"></i> Signalement public</span><span><i class="dot demo"></i> Exemple fictif</span></div>
+        </div>
+        <aside class="surface details" id="detail" aria-live="polite">
+          <h3>Détails du signalement</h3><p class="muted">Sélectionne un point sur la carte.</p>
+        </aside>
+      </div>
+      <div class="analysis-grid">
+        <section class="surface"><h3>Gravité déclarée</h3><div id="severity-bars"></div><p class="muted">Évaluation du déclarant. Les exemples utilisent une gravité fictive.</p></section>
+        <section class="surface"><h3>Zones avec le plus de points</h3><div id="zone-bars"></div><p class="muted">Regroupement par mailles géographiques d’environ 1 km. Clique sur une zone pour la centrer.</p></section>
+      </div>
+      <div id="point-list" class="point-list" aria-label="Signalements affichés"></div>
+    </section>
   </main>
-  <script>
-    const reportForm = document.querySelector('#report-form');
-    const categoryForm = document.querySelector('#category-form');
-    const category = document.querySelector('#category');
-    const feedback = document.querySelector('#message');
-    const labels = {dechets: 'Déchets', chaussee: 'Chaussée', eclairage: 'Éclairage', trottoir: 'Trottoir'};
-    const statuses = {nouveau: 'Nouveau', en_cours: 'En cours', resolu: 'Résolu'};
-    let token = location.hash.slice(1);
-    let touched = false;
-    let timer;
-
-    async function request(url, options = {}) {
-      const response = await fetch(url, options);
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(typeof error.detail === 'string' ? error.detail : 'Une erreur est survenue. Réessaie dans un instant.');
-      }
-      return response.json();
-    }
-
-    async function loadReport() {
-      clearTimeout(timer);
-      try {
-        const report = await request('/api/incidents/current', {headers: {Authorization: 'Bearer ' + token}});
-        document.querySelector('#description-view').textContent = report.description;
-        document.querySelector('#intervention').textContent = 'Intervention — ' + statuses[report.status];
-        document.querySelector('#intervention-history').replaceChildren(...report.history.map((entry) => {
-          const item = document.createElement('li');
-          item.textContent = statuses[entry.status] + ' · ' + new Date(entry.at).toLocaleString('fr-FR');
-          return item;
-        }));
-        const state = document.querySelector('#analysis');
-        if (report.analysis === 'pending') {
-          state.textContent = 'Analyse en cours. Tu peux déjà choisir une catégorie.';
-          timer = setTimeout(loadReport, 5000);
-        } else if (report.analysis === 'unavailable') {
-          state.textContent = 'Analyse indisponible. Choisis la catégorie du signalement.';
-        } else {
-          state.textContent = report.suggestion ? 'Catégorie suggérée — ' + labels[report.suggestion] : 'Analyse terminée. Choisis la catégorie du signalement.';
-        }
-        document.querySelector('#evidence').textContent = report.evidence ? 'Indices utilisés — ' + report.evidence : '';
-        if (!touched) category.value = report.category || report.suggestion || '';
-      } catch (error) {
-        feedback.textContent = error.message;
-      }
-    }
-
-    function showReport() {
-      document.querySelector('#create').hidden = true;
-      document.querySelector('#track').hidden = false;
-      loadReport();
-    }
-
-    reportForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-        const button = reportForm.querySelector('button:not([type="button"])');
-      button.disabled = true;
-      feedback.textContent = 'Envoi en cours…';
-      try {
-        const result = await request('/api/incidents', {method: 'POST', body: new FormData(reportForm)});
-        token = result.tracking_token;
-        history.replaceState(null, '', '#' + token);
-        feedback.textContent = 'Signalement envoyé. Garde le lien privé pour le retrouver.';
-        showReport();
-      } catch (error) {
-        feedback.textContent = error.message;
-      } finally {
-        button.disabled = false;
-      }
-    });
-
-    category.addEventListener('change', () => { touched = true; });
-    document.querySelector('#location').addEventListener('click', (event) => {
-      const button = event.currentTarget;
-      const lat = document.querySelector('#latitude');
-      const lon = document.querySelector('#longitude');
-      const message = document.querySelector('#location-message');
-      if (lat.value) {
-        lat.value = lon.value = '';
-        button.textContent = 'Ajouter ma position';
-        message.textContent = 'Position retirée.';
-      } else if (navigator.geolocation) {
-        button.disabled = true;
-        navigator.geolocation.getCurrentPosition(({coords}) => {
-          lat.value = coords.latitude.toFixed(4);
-          lon.value = coords.longitude.toFixed(4);
-          button.disabled = false;
-          button.textContent = 'Retirer ma position';
-          message.textContent = 'Position ajoutée au signalement.';
-        }, () => {
-          button.disabled = false;
-          message.textContent = 'Position indisponible. Tu peux envoyer la photo sans localisation.';
-        }, {timeout: 10000});
-      }
-    });
-    categoryForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      try {
-        await request('/api/incidents/current/category', {
-          method: 'PUT',
-          headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-          body: JSON.stringify({category: category.value})
-        });
-        feedback.textContent = 'Catégorie enregistrée.';
-      } catch (error) {
-        feedback.textContent = error.message;
-      }
-    });
-    document.querySelector('#copy').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(location.href);
-        feedback.textContent = 'Lien privé copié.';
-      } catch {
-        feedback.textContent = 'Copie le lien depuis la barre d’adresse.';
-      }
-    });
-    if (token) showReport();
-  </script>
+  <footer class="wrap">CivicLens · Projet académique. Les exemples fictifs ne sont pas des signalements adressés à la MEL.</footer>
 </body>
 </html>

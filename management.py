@@ -41,6 +41,8 @@ def summarize(item: dict) -> dict:
         "analysis": item["analysis"],
         "category": item.get("category"),
         "suggestion": item.get("suggestion"),
+        "ai_description": item.get("ai_description", ""),
+        "severity": item.get("severity", "non_evaluee"),
         "latitude": item.get("latitude"),
         "longitude": item.get("longitude"),
         "history": intervention_history(item),

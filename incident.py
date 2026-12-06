@@ -16,6 +16,13 @@ class InterventionStatus(StrEnum):
     RESOLVED = "resolu"
 
 
+class Severity(StrEnum):
+    UNKNOWN = "non_evaluee"
+    LOW = "faible"
+    MODERATE = "moderee"
+    HIGH = "elevee"
+
+
 NEXT_STATUS = {
     InterventionStatus.NEW: InterventionStatus.IN_PROGRESS,
     InterventionStatus.IN_PROGRESS: InterventionStatus.RESOLVED,

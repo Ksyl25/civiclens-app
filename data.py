@@ -30,7 +30,8 @@ class IncidentStore:
         )
 
     def create(
-        self, incident_id: str, description: str, photo: bytes, location: dict[str, float]
+        self, incident_id: str, description: str, photo: bytes, location: dict[str, float],
+        severity: str, map_visible: bool,
     ) -> None:
         self.photos.upload_blob(
             incident_id, photo, content_settings=ContentSettings(content_type="image/jpeg")
@@ -40,6 +41,8 @@ class IncidentStore:
             "RowKey": incident_id,
             "description": description,
             "analysis": "pending",
+            "severity": severity,
+            "map_visible": map_visible,
             "status": "nouveau",
             "created_at": datetime.now(timezone.utc).isoformat(),
             **location,
@@ -48,11 +51,21 @@ class IncidentStore:
     def read(self, incident_id: str) -> dict:
         return self.table.get_entity("incidents", incident_id)
 
-    def update(self, incident_id: str, **fields: str) -> None:
+    def update(self, incident_id: str, **fields: str | bool) -> None:
         self.table.update_entity(
             {"PartitionKey": "incidents", "RowKey": incident_id, **fields},
             mode=UpdateMode.MERGE,
         )
+
+    def public_incidents(self, limit: int) -> list:
+        from itertools import islice
+
+        rows = self.table.query_entities(
+            "PartitionKey eq 'incidents' and map_visible eq true and "
+            "(status eq 'nouveau' or status eq 'en_cours')",
+            results_per_page=100,
+        )
+        return list(islice(rows, limit))
 
     def list_page(self, after: str, page_size: int) -> list:
         entities = self.table.query_entities(
