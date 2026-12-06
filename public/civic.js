@@ -206,15 +206,9 @@ function renderPoints() {
   const zones = [...grid.values()].sort((a, b) => b.count - a.count).slice(0, 5);
   bars($('zone-bars'), zones, Math.max(0, ...zones.map(zone => zone.count)));
   if (!zones.length) $('zone-bars').append(node('p', 'Aucun point à regrouper.', 'muted'));
-  markers?.clearLayers();
+  renderMarkers(shown);
   $('point-list').replaceChildren(...shown.map(point => {
-    const label = (point.demo ? 'Fictif · ' : '') + (point.description || point.ai_description || 'Signalement sans description');
-    if (markers) {
-      const icon = L.divIcon({className: 'pin ' + (point.demo ? 'demo' : 'real'), iconSize: [19, 19]});
-      L.marker([point.latitude, point.longitude], {icon, alt: label, title: label})
-        .on('click', () => { if (!choosing) details(point); }).addTo(markers);
-    }
-    const button = node('button', label.slice(0, 100), 'secondary');
+    const button = node('button', pointLabel(point).slice(0, 100), 'secondary');
     button.addEventListener('click', () => {
       details(point);
       map?.setView([point.latitude, point.longitude], 14);
@@ -225,6 +219,54 @@ function renderPoints() {
   if (!choosing && map) {
     message('map-message', data.truncated ? 'Affichage limité aux 500 premiers signalements publics actifs.' :
       shown.length + ' point(s) affiché(s) dans la métropole.');
+  }
+}
+
+function pointLabel(point) {
+  return (point.demo ? 'Fictif · ' : '') +
+    (point.description || point.ai_description || 'Signalement sans description');
+}
+
+function renderMarkers(points) {
+  if (!markers) return;
+  markers.clearLayers();
+  const groups = [];
+  for (const point of points) {
+    const position = map.project([point.latitude, point.longitude], map.getZoom());
+    const nearby = groups.find(group => group.position.distanceTo(position) < 27);
+    if (nearby) nearby.points.push(point);
+    else groups.push({position, points: [point]});
+  }
+  for (const group of groups) {
+    const [first] = group.points;
+    const count = group.points.length;
+    const style = group.points.every(point => point.demo) ? 'demo' : 'real';
+    const label = count === 1 ? pointLabel(first) : count + ' signalements proches';
+    const icon = L.divIcon({
+      className: 'pin ' + style,
+      iconSize: count === 1 ? [19, 19] : [27, 27],
+      html: count === 1 ? false : String(count)
+    });
+    L.marker([first.latitude, first.longitude], {icon, alt: label, title: label})
+      .on('add', event => event.target.getElement()?.setAttribute('aria-label', label))
+      .on('click', () => {
+        if (choosing) {
+          choosing = false;
+          setLocation(first.latitude, first.longitude);
+          renderPoints();
+          $('signaler').scrollIntoView();
+        } else if (count === 1) {
+          details(first);
+        } else {
+          selected = null;
+          const buttons = group.points.map(point => {
+            const button = node('button', pointLabel(point), 'secondary');
+            button.addEventListener('click', () => details(point));
+            return button;
+          });
+          $('detail').replaceChildren(node('h3', label), ...buttons);
+        }
+      }).addTo(markers);
   }
 }
 
@@ -247,6 +289,7 @@ async function setupMap() {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
   markers = L.layerGroup().addTo(map);
+  map.on('zoomend', () => renderMarkers([...data.incidents, ...($('show-demo').checked ? data.demo : [])]));
   map.on('click', event => {
     if (!choosing) return;
     choosing = false;
