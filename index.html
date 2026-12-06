@@ -59,6 +59,7 @@
           <button id="remove-location" type="button" class="secondary" hidden>Retirer la position</button>
         </div>
         <p id="position-message" class="muted" role="status">La localisation est facultative.</p>
+        <div id="nearby" class="analysis-card" hidden></div>
         <label class="check"><input type="checkbox" name="map_visible" value="true" id="publish" disabled> Publier le point, la photo et la description sur la carte</label>
         <p class="muted">Évite les visages, les plaques et les données personnelles si tu publies. La position publique est arrondie.</p>
         <button id="submit-report">Envoyer le signalement</button>
@@ -72,7 +73,7 @@
       <div class="composition">
         <figure id="saved-photo" hidden><img id="tracked-image" alt="Photo du signalement"><figcaption>Photo enregistrée</figcaption></figure>
         <div>
-          <div class="analysis-card"><strong>Ce que décrit l’IA</strong><p id="analysis" role="status"></p><p id="ai-tags" class="muted"></p></div>
+          <div class="analysis-card"><strong>Ce que décrit l’IA</strong><p id="analysis" role="status"></p><details id="original-caption" hidden><summary>Voir le texte original en anglais</summary><p id="original-ai" lang="en"></p></details><p id="ai-tags" class="muted"></p><button id="reuse-caption" class="secondary" type="button" hidden>Reprendre dans ma description</button></div>
           <form id="edit-form">
             <label for="edit-description">Ta description <span>facultative</span></label>
             <textarea id="edit-description" maxlength="500" rows="3"></textarea>
@@ -90,6 +91,12 @@
     <section id="explorer" class="explorer">
       <div class="section-heading"><div><div class="territory">Carte publique</div><h2>Les signalements en cours</h2><p class="muted">Clique sur un point ou une fiche pour consulter ses détails.</p></div>
         <label class="check demo-filter"><input type="checkbox" id="show-demo" checked> Afficher les exemples fictifs</label></div>
+      <div class="surface filters" aria-label="Filtres de la carte">
+        <label for="filter-search">Rechercher<input id="filter-search" type="search" placeholder="Commune ou problème"></label>
+        <label for="filter-commune">Commune<select id="filter-commune"><option value="">Toutes les communes</option></select></label>
+        <label for="filter-severity">Gravité<select id="filter-severity"><option value="">Toutes les gravités</option><option value="faible">Faible</option><option value="moderee">Modérée</option><option value="elevee">Élevée</option><option value="non_evaluee">Non évaluée</option></select></label>
+        <label for="filter-status">Statut<select id="filter-status"><option value="">Tous les statuts actifs</option><option value="nouveau">Nouveau</option><option value="en_cours">En cours</option></select></label>
+      </div>
       <div id="metrics" class="metrics" aria-label="Chiffres des signalements affichés"></div>
       <div class="map-grid">
         <div class="surface map-panel">
@@ -103,11 +110,16 @@
       </div>
       <div class="analysis-grid">
         <section class="surface"><h3>Gravité déclarée</h3><div id="severity-bars"></div><p class="muted">Évaluation du déclarant. Les exemples utilisent une gravité fictive.</p></section>
-        <section class="surface"><h3>Zones avec le plus de points</h3><div id="zone-bars"></div><p class="muted">Regroupement par mailles géographiques d’environ 1 km. Clique sur une zone pour la centrer.</p></section>
+        <section class="surface"><h3>Communes les plus signalées</h3><div id="zone-bars"></div><p class="muted">Points affichés sur la carte. Clique sur une commune pour la filtrer.</p></section>
       </div>
+      <section class="surface trends">
+        <div class="section-heading"><div><h3>Évolution des signalements publics</h3><p class="muted">Historique des fiches publiées. Les exemples fictifs sont exclus.</p></div><label for="trend-range">Période<select id="trend-range"><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option></select></label></div>
+        <div id="trend-bars"></div><p id="median-resolution" class="muted" role="status">Chargement de l’historique…</p>
+      </section>
       <div id="point-list" class="point-list" aria-label="Signalements affichés"></div>
     </section>
   </main>
+  <dialog id="photo-dialog"><form method="dialog"><button class="secondary" aria-label="Fermer la photo">Fermer</button></form><img id="dialog-image" alt="Photo du signalement en grand"></dialog>
   <footer class="wrap">CivicLens · Projet académique. Les exemples fictifs ne sont pas des signalements adressés à la MEL.</footer>
 </body>
 </html>

@@ -1,8 +1,10 @@
 import os
 from datetime import datetime, timezone
 from functools import lru_cache
+from itertools import islice
 
 from azure.core import MatchConditions
+from azure.core.exceptions import ResourceExistsError
 from azure.data.tables import TableClient, UpdateMode
 from azure.identity import ManagedIdentityCredential
 from azure.keyvault.secrets import SecretClient
@@ -57,15 +59,29 @@ class IncidentStore:
             mode=UpdateMode.MERGE,
         )
 
-    def public_incidents(self, limit: int) -> list:
-        from itertools import islice
-
+    def public_incidents(self, limit: int, active_only: bool = True) -> list:
+        predicate = "PartitionKey eq 'incidents' and map_visible eq true"
+        if active_only:
+            predicate += " and (status eq 'nouveau' or status eq 'en_cours')"
         rows = self.table.query_entities(
-            "PartitionKey eq 'incidents' and map_visible eq true and "
-            "(status eq 'nouveau' or status eq 'en_cours')",
+            predicate,
             results_per_page=100,
         )
         return list(islice(rows, limit))
+
+    def confirm(self, incident_id: str, browser_id: str) -> bool:
+        try:
+            self.table.create_entity({"PartitionKey": f"confirm-{incident_id}", "RowKey": browser_id})
+        except ResourceExistsError:
+            return False
+        return True
+
+    def confirmation_count(self, incident_id: str) -> int:
+        return sum(1 for _ in islice(self.table.query_entities(
+            "PartitionKey eq @partition",
+            parameters={"partition": f"confirm-{incident_id}"},
+            select=["RowKey"],
+        ), 201))
 
     def list_page(self, after: str, page_size: int) -> list:
         entities = self.table.query_entities(
