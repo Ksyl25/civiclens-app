@@ -6,23 +6,27 @@ from urllib.request import Request, urlopen
 
 from azure.core.exceptions import AzureError
 
-from classification import VisionTag, suggest_category
 from data import credential, store
 
 LOG = logging.getLogger("civiclens.worker")
 
 
-def analyze(photo: bytes) -> list[VisionTag]:
+def analyze(photo: bytes) -> tuple[str, str]:
     endpoint = os.environ["VISION_ENDPOINT"].rstrip("/")
     access = credential().get_token("https://cognitiveservices.azure.com/.default")
     request = Request(
-        f"{endpoint}/computervision/imageanalysis:analyze?api-version=2024-02-01&features=tags",
+        f"{endpoint}/computervision/imageanalysis:analyze?api-version=2024-02-01&features=caption,tags&gender-neutral-caption=true",
         data=photo,
         headers={"Authorization": f"Bearer {access.token}", "Content-Type": "application/octet-stream"},
     )
     with urlopen(request, timeout=20) as response:
         result = json.load(response)
-    return [VisionTag(tag["name"], tag["confidence"]) for tag in result["tagsResult"]["values"]]
+    caption = result.get("captionResult", {}).get("text", "").strip()
+    tags = [
+        tag["name"] for tag in result.get("tagsResult", {}).get("values", [])
+        if tag["confidence"] >= 0.65
+    ]
+    return caption, ", ".join(tags[:10])
 
 
 def process(incident_id: str) -> None:
@@ -31,11 +35,8 @@ def process(incident_id: str) -> None:
     if item["analysis"] == "done":
         return
     photo = incidents.photos.download_blob(incident_id).readall()
-    suggestion = suggest_category(item["description"], analyze(photo))
-    fields = {"analysis": "done"}
-    if suggestion:
-        fields.update(suggestion=suggestion.category.value, evidence=", ".join(suggestion.evidence))
-    incidents.update(incident_id, **fields)
+    description, tags = analyze(photo)
+    incidents.update(incident_id, analysis="done", ai_description=description, ai_tags=tags)
 
 
 def run() -> None:

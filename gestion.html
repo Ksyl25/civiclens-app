@@ -65,7 +65,7 @@
     const feedback = document.querySelector('#feedback');
     const mapPane = document.querySelector('#map');
     const statusLabels = {nouveau: 'Nouveau', en_cours: 'En cours', resolu: 'Résolu'};
-    const categoryLabels = {dechets: 'Déchets', chaussee: 'Chaussée', eclairage: 'Éclairage', trottoir: 'Trottoir'};
+    const severityLabels = {faible: 'Faible', moderee: 'Modérée', elevee: 'Élevée', non_evaluee: 'Non évaluée'};
     const nextStatus = {nouveau: 'en_cours', en_cours: 'resolu'};
     let operatorCode = '';
     let cursors = [null];
@@ -108,7 +108,7 @@
       markers.clearLayers();
       located.forEach(item => {
         const label = document.createElement('span');
-        label.textContent = statusLabels[item.status] + ' · ' + (categoryLabels[item.category] || 'À catégoriser');
+        label.textContent = statusLabels[item.status] + ' · Gravité ' + severityLabels[item.severity].toLowerCase();
         L.marker([item.latitude, item.longitude]).bindPopup(label).addTo(markers);
       });
       map.invalidateSize();
@@ -118,12 +118,11 @@
     function card(item) {
       const panel = document.createElement('article');
       const title = document.createElement('h2');
-      title.textContent = item.description;
+      title.textContent = item.description || item.ai_description || 'Signalement sans description';
       const status = document.createElement('p');
-      status.textContent = statusLabels[item.status];
+      status.textContent = statusLabels[item.status] + ' · Gravité ' + severityLabels[item.severity].toLowerCase();
       const comparison = document.createElement('p');
-      comparison.textContent = 'Suggestion — ' + (categoryLabels[item.suggestion] || 'Aucune') +
-        ' · Catégorie retenue — ' + (categoryLabels[item.category] || 'À confirmer');
+      comparison.textContent = item.ai_description ? 'Description IA · ' + item.ai_description : 'Description automatique indisponible.';
       panel.append(title, status, comparison);
       const next = nextStatus[item.status];
       if (next) {
@@ -155,10 +154,10 @@
       nextCursor = result.next;
       cards.replaceChildren(...visibleItems.map(card));
       const count = status => visibleItems.filter(item => item.status === status).length;
-      const differences = visibleItems.filter(item => item.suggestion && item.category && item.category !== item.suggestion).length;
+      const elevated = visibleItems.filter(item => item.severity === 'elevee').length;
       document.querySelector('#summary').textContent = visibleItems.length + ' signalement(s) sur cette page · ' +
         count('nouveau') + ' nouveau(x) · ' + count('en_cours') + ' en cours · ' + count('resolu') +
-        ' résolu(s) · ' + differences + ' suggestion(s) corrigée(s)';
+        ' résolu(s) · ' + elevated + ' gravité(s) élevée(s)';
       document.querySelector('#previous').disabled = cursors.length < 2;
       document.querySelector('#next').disabled = !nextCursor;
       if (!mapPane.hidden) renderMap();
