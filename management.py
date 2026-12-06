@@ -1,4 +1,5 @@
 import hmac
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -25,6 +26,10 @@ class StatusChoice(BaseModel):
     status: InterventionStatus
 
 
+class MapVisibility(BaseModel):
+    hidden: bool
+
+
 @router.get("/gestion", include_in_schema=False)
 def management_page() -> FileResponse:
     return FileResponse(
@@ -42,11 +47,27 @@ def summarize(item: dict) -> dict:
         "category": item.get("category"),
         "suggestion": item.get("suggestion"),
         "ai_description": item.get("ai_description", ""),
+        "ai_description_fr": item.get("ai_description_fr", ""),
+        "map_visible": item.get("map_visible", False),
+        "map_hidden": item.get("map_hidden", False),
         "severity": item.get("severity", "non_evaluee"),
         "latitude": item.get("latitude"),
         "longitude": item.get("longitude"),
         "history": intervention_history(item),
     }
+
+
+@router.put("/api/gestion/incidents/{incident_id}/visibility", dependencies=[Depends(require_operator)])
+def set_visibility(incident_id: UUID, choice: MapVisibility) -> dict:
+    incidents = store()
+    try:
+        incidents.update(
+            incident_id.hex, map_hidden=choice.hidden,
+            moderated_at=datetime.now(timezone.utc).isoformat(),
+        )
+        return summarize(incidents.read(incident_id.hex))
+    except ResourceNotFoundError as error:
+        raise HTTPException(404, "Signalement introuvable.") from error
 
 
 @router.get("/api/gestion/incidents", dependencies=[Depends(require_operator)])

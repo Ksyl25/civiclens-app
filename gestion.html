@@ -118,12 +118,34 @@
     function card(item) {
       const panel = document.createElement('article');
       const title = document.createElement('h2');
-      title.textContent = item.description || item.ai_description || 'Signalement sans description';
+      title.textContent = item.description || item.ai_description_fr || item.ai_description || 'Signalement sans description';
       const status = document.createElement('p');
       status.textContent = statusLabels[item.status] + ' · Gravité ' + severityLabels[item.severity].toLowerCase();
       const comparison = document.createElement('p');
-      comparison.textContent = item.ai_description ? 'Description IA · ' + item.ai_description : 'Description automatique indisponible.';
+      comparison.textContent = item.ai_description ? 'Description IA · ' + (item.ai_description_fr || item.ai_description) : 'Description automatique indisponible.';
       panel.append(title, status, comparison);
+      if (item.map_visible || item.map_hidden) {
+        const visibility = document.createElement('p');
+        visibility.textContent = item.map_hidden ? 'Masqué par la gestion' : 'Publication autorisée par le citoyen';
+        const moderation = document.createElement('button');
+        moderation.type = 'button';
+        moderation.textContent = item.map_hidden ? 'Lever le masquage' : 'Masquer la fiche et sa photo';
+        moderation.addEventListener('click', async () => {
+          moderation.disabled = true;
+          try {
+            await request('/' + item.id + '/visibility', {
+              method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({hidden: !item.map_hidden})
+            });
+            await load();
+            feedback.textContent = 'Visibilité mise à jour.';
+          } catch (error) {
+            feedback.textContent = error.message;
+          } finally {
+            moderation.disabled = false;
+          }
+        });
+        panel.append(visibility, moderation);
+      }
       const next = nextStatus[item.status];
       if (next) {
         const button = document.createElement('button');

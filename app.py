@@ -125,9 +125,11 @@ def read_incident(authorization: str = Header(default="")) -> dict:
         "description": item["description"],
         "analysis": item["analysis"],
         "ai_description": item.get("ai_description", ""),
+        "ai_description_fr": item.get("ai_description_fr", ""),
         "ai_tags": item.get("ai_tags", ""),
         "severity": item.get("severity", Severity.UNKNOWN),
         "map_visible": item.get("map_visible", False),
+        "map_hidden": item.get("map_hidden", False),
         "can_publish": item.get("latitude") is not None and item.get("longitude") is not None
         and inside_mel(item["latitude"], item["longitude"]),
         "created_at": item.get("created_at"),
