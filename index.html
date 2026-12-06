@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CivicLens</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172f30; background: #e8eee8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #173c36; color: #fff; padding: 1.25rem max(1.25rem, calc((100% - 46rem) / 2)); font-size: 1.35rem; font-weight: 750; }
+    main { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+    section { background: #fff; border: 1px solid #c8d6ca; padding: clamp(1.25rem, 5vw, 2.5rem); border-radius: 1rem; }
+    h1 { margin-top: 0; letter-spacing: -.03em; }
+    label { display: block; margin: 1.1rem 0 .45rem; font-weight: 650; }
+    input, select, textarea { width: 100%; padding: .8rem; border: 1px solid #8a9e91; border-radius: .5rem; background: #fbfdfb; color: inherit; font: inherit; }
+    textarea { min-height: 7rem; }
+    button, .button { display: inline-block; margin-top: 1rem; background: #176345; border: 0; border-radius: .5rem; padding: .75rem 1rem; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #bd560c; outline-offset: 3px; }
+    a { color: #145a3f; }
+    #message { min-height: 1.5em; }
+    #description-view { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .hint { color: #465c53; }
+  </style>
+</head>
+<body>
+  <header>CivicLens</header>
+  <main>
+    <section id="create">
+      <h1>Signaler un problème urbain</h1>
+      <form id="report-form">
+        <label for="photo">Photo du problème</label>
+        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required aria-describedby="photo-hint">
+        <p id="photo-hint" class="hint">JPEG, PNG ou WebP, jusqu’à 5 Mio. Évite les visages et les plaques visibles.</p>
+        <label for="description">Description</label>
+        <textarea id="description" name="description" minlength="4" maxlength="500" required placeholder="Décris le problème et indique un repère si c’est utile."></textarea>
+        <button>Envoyer le signalement</button>
+      </form>
+    </section>
+    <section id="track" hidden>
+      <h1>Suivi du signalement</h1>
+      <p id="description-view"></p>
+      <p id="analysis" role="status"></p>
+      <p id="evidence" class="hint"></p>
+      <form id="category-form">
+        <label for="category">Catégorie retenue</label>
+        <select id="category" name="category" required>
+          <option value="">Choisir une catégorie</option>
+          <option value="dechets">Déchets</option>
+          <option value="chaussee">Chaussée</option>
+          <option value="eclairage">Éclairage</option>
+          <option value="trottoir">Trottoir</option>
+        </select>
+        <button>Enregistrer la catégorie</button>
+      </form>
+      <button id="copy" type="button">Copier le lien privé</button>
+      <p><a href="/">Créer un autre signalement</a></p>
+    </section>
+    <p id="message" role="status" aria-live="polite"></p>
+  </main>
+  <script>
+    const reportForm = document.querySelector('#report-form');
+    const categoryForm = document.querySelector('#category-form');
+    const category = document.querySelector('#category');
+    const feedback = document.querySelector('#message');
+    const labels = {dechets: 'Déchets', chaussee: 'Chaussée', eclairage: 'Éclairage', trottoir: 'Trottoir'};
+    let token = location.hash.slice(1);
+    let touched = false;
+    let timer;
+
+    async function request(url, options = {}) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Une erreur est survenue. Réessaie dans un instant.');
+      }
+      return response.json();
+    }
+
+    async function loadReport() {
+      clearTimeout(timer);
+      try {
+        const report = await request('/api/incidents/current', {headers: {Authorization: 'Bearer ' + token}});
+        document.querySelector('#description-view').textContent = report.description;
+        const state = document.querySelector('#analysis');
+        if (report.analysis === 'pending') {
+          state.textContent = 'Analyse en cours. Tu peux déjà choisir une catégorie.';
+          timer = setTimeout(loadReport, 5000);
+        } else if (report.analysis === 'unavailable') {
+          state.textContent = 'Analyse indisponible. Choisis la catégorie du signalement.';
+        } else {
+          state.textContent = report.suggestion ? 'Catégorie suggérée — ' + labels[report.suggestion] : 'Analyse terminée. Choisis la catégorie du signalement.';
+        }
+        document.querySelector('#evidence').textContent = report.evidence ? 'Indices utilisés — ' + report.evidence : '';
+        if (!touched) category.value = report.category || report.suggestion || '';
+      } catch (error) {
+        feedback.textContent = error.message;
+      }
+    }
+
+    function showReport() {
+      document.querySelector('#create').hidden = true;
+      document.querySelector('#track').hidden = false;
+      loadReport();
+    }
+
+    reportForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = reportForm.querySelector('button');
+      button.disabled = true;
+      feedback.textContent = 'Envoi en cours…';
+      try {
+        const result = await request('/api/incidents', {method: 'POST', body: new FormData(reportForm)});
+        token = result.tracking_token;
+        history.replaceState(null, '', '#' + token);
+        feedback.textContent = 'Signalement envoyé. Garde le lien privé pour le retrouver.';
+        showReport();
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    category.addEventListener('change', () => { touched = true; });
+    categoryForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        await request('/api/incidents/current/category', {
+          method: 'PUT',
+          headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+          body: JSON.stringify({category: category.value})
+        });
+        feedback.textContent = 'Catégorie enregistrée.';
+      } catch (error) {
+        feedback.textContent = error.message;
+      }
+    });
+    document.querySelector('#copy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        feedback.textContent = 'Lien privé copié.';
+      } catch {
+        feedback.textContent = 'Copie le lien depuis la barre d’adresse.';
+      }
+    });
+    if (token) showReport();
+  </script>
+</body>
+</html>
