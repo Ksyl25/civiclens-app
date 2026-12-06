@@ -4,12 +4,13 @@ from pathlib import Path
 from uuid import UUID
 
 from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from data import operator_key, store
 from incident import InterventionStatus, NEXT_STATUS, intervention_history
+from public_map import demo_incidents
 
 router = APIRouter()
 
@@ -28,6 +29,10 @@ class StatusChoice(BaseModel):
 
 class MapVisibility(BaseModel):
     hidden: bool
+
+
+class DemoChoice(BaseModel):
+    photo: str
 
 
 @router.get("/gestion", include_in_schema=False)
@@ -50,11 +55,36 @@ def summarize(item: dict) -> dict:
         "ai_description_fr": item.get("ai_description_fr", ""),
         "map_visible": item.get("map_visible", False),
         "map_hidden": item.get("map_hidden", False),
+        "demo_photo": item.get("demo_photo"),
         "severity": item.get("severity", "non_evaluee"),
         "latitude": item.get("latitude"),
         "longitude": item.get("longitude"),
         "history": intervention_history(item),
     }
+
+
+@router.get("/api/gestion/incidents/{incident_id}/photo", dependencies=[Depends(require_operator)])
+def management_photo(incident_id: UUID) -> Response:
+    try:
+        image = store().photos.download_blob(incident_id.hex).readall()
+    except ResourceNotFoundError as error:
+        raise HTTPException(404, "Photo indisponible.") from error
+    return Response(image, media_type="image/jpeg")
+
+
+@router.put("/api/gestion/incidents/{incident_id}/demo", dependencies=[Depends(require_operator)])
+def label_demo(incident_id: UUID, choice: DemoChoice) -> dict:
+    if choice.photo not in {row["id"] for row in demo_incidents()}:
+        raise HTTPException(422, "Photo de démonstration inconnue.")
+    incidents = store()
+    try:
+        item = incidents.read(incident_id.hex)
+        if not item["description"].startswith("Démo CivicLens"):
+            raise HTTPException(409, "La fiche doit être explicitement identifiée comme démonstration.")
+        incidents.update(incident_id.hex, demo_photo=choice.photo)
+        return summarize(incidents.read(incident_id.hex))
+    except ResourceNotFoundError as error:
+        raise HTTPException(404, "Signalement introuvable.") from error
 
 
 @router.put("/api/gestion/incidents/{incident_id}/visibility", dependencies=[Depends(require_operator)])

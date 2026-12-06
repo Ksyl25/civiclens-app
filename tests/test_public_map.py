@@ -30,3 +30,12 @@ class PublicMapTests(unittest.TestCase):
 
     def test_communes_use_administrative_contours(self):
         self.assertEqual(commune_at(50.691, 3.174), "Roubaix")
+
+    def test_submitted_demo_preserves_its_photo_credit(self):
+        point = map_point({
+            "RowKey": "b" * 32, "latitude": 50.6312, "longitude": 3.0612,
+            "status": "nouveau", "demo_photo": "demo-chaussee",
+        })
+        self.assertTrue(point["demo"])
+        self.assertIn("Frankie Fouganthin", point["credit"])
+        self.assertTrue(point["image"].endswith("/photo"))

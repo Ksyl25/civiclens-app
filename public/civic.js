@@ -174,7 +174,8 @@ function details(point) {
     const license = node('a', 'Licence de la photo');
     license.href = point.license;
     contents.push(credit, node('br'), license);
-  } else {
+  }
+  if (!point.id.startsWith('demo-')) {
     contents.push(confirmationPanel(point));
   }
   $('detail').replaceChildren(...contents);

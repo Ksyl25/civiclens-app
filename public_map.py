@@ -88,6 +88,8 @@ def demo_incidents() -> list[dict]:
 
 
 def map_point(item: dict) -> dict:
+    asset = next((row for row in demo_incidents() if row["id"] == item.get("demo_photo")), None)
+    credits = {key: asset[key] for key in ("credit", "source", "license")} if asset else {}
     return {
         "id": item["RowKey"],
         "latitude": round(item["latitude"], 3),
@@ -102,7 +104,8 @@ def map_point(item: dict) -> dict:
         "created_at": item.get("created_at"),
         "history": intervention_history(item),
         "image": f"/api/map/incidents/{item['RowKey']}/photo",
-        "demo": False,
+        "demo": bool(asset),
+        **credits,
     }
 
 
@@ -110,7 +113,12 @@ def map_point(item: dict) -> dict:
 def public_incidents() -> dict:
     rows = store().public_incidents(MAX_PUBLIC_POINTS + 1)
     points = [map_point(row) for row in rows[:MAX_PUBLIC_POINTS] if can_show(row)]
-    return {"incidents": points, "demo": demo_incidents(), "truncated": len(rows) > MAX_PUBLIC_POINTS}
+    demos = [point for point in points if point["demo"]]
+    return {
+        "incidents": [point for point in points if not point["demo"]],
+        "demo": demos or demo_incidents(),
+        "truncated": len(rows) > MAX_PUBLIC_POINTS,
+    }
 
 
 @router.get("/api/map/statistics")
@@ -124,7 +132,7 @@ def public_statistics() -> dict:
             "created_at": row.get("created_at"),
             "resolved_at": row.get("resolved_at"),
         }
-        for row in rows[:MAX_PUBLIC_POINTS] if is_published(row)
+        for row in rows[:MAX_PUBLIC_POINTS] if is_published(row) and not row.get("demo_photo")
     ]
     return {"sample": sample, "truncated": len(rows) > MAX_PUBLIC_POINTS}
 
