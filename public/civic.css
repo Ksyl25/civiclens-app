@@ -61,7 +61,10 @@ figcaption{margin-top:.3rem}
 .legend{font-size:.81rem;margin:.65rem 0 0;color:var(--mute)}
 .dot{display:inline-block;width:.78rem;height:.78rem;border-radius:50%;margin-right:.25rem}
 .real{background:#166448}.demo{background:#e19b46}
-.pin{border:2px solid white;box-shadow:0 1px 5px #122a28a0;border-radius:50%}
+.pin{border:2px solid white;box-shadow:0 1px 5px #122a28a0;border-radius:50%;display:grid;place-items:center;color:#142e28;font-size:.81rem;font-weight:850}
+.pin.real{color:white}
+.details button{display:block;width:100%;margin:.45rem 0;text-align:left;justify-content:flex-start}
+body:has(#photo:focus-visible) .upload{outline:3px solid #bb611f;outline-offset:3px}
 .badge{display:inline-block;background:#fff0d9;color:#814410;font-size:.78rem;font-weight:750;border-radius:.35rem;padding:.18rem .46rem;margin-bottom:.55rem}
 .details p{overflow-wrap:anywhere}
 .details img{margin:.7rem 0}
